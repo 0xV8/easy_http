@@ -85,10 +85,29 @@ module Tls
     end
   end
 
+  # RFC 7919 ffdhe2048. Ruby 2.0 prints "using default DH parameters." under -w when a server
+  # context has none, so the test servers always carry fixed ones (parsed once).
+  FFDHE2048 = <<-PEM
+-----BEGIN DH PARAMETERS-----
+MIIBCAKCAQEA//////////+t+FRYortKmq/cViAnPTzx2LnFg84tNpWp4TZBFGQz
++8yTnc4kmz75fS/jY2MMddj2gbICrsRhetPfHtXV/WVhJDP1H18GbtCFY2VVPe0a
+87VXE15/V8k1mE8McODmi3fipona8+/och3xWKE2rec1MKzKT0g6eXq8CrGCsyT7
+YdEIqUuyyOP7uWrat2DX9GgdT0Kj3jlN9K5W7edjcrsZCwenyO4KbXCeAvzhzffi
+7MA0BM0oNC9hkXL+nOmFg/+OTxIy7vKBg8P+OxtMb61zO7X8vC7CIAXFjvGDfRaD
+ssbzSibBsu/6iGtCOGEoXJf//////////wIBAg==
+-----END DH PARAMETERS-----
+PEM
+
+  def dh_parameters
+    @dh_parameters ||= OpenSSL::PKey::DH.new(FFDHE2048)
+  end
+
   def server_context(identity)
     context = OpenSSL::SSL::SSLContext.new
     context.cert = identity.cert
     context.key = identity.key
+    dh = dh_parameters
+    context.tmp_dh_callback = proc { dh } if context.respond_to?(:tmp_dh_callback=)
     context
   end
 end

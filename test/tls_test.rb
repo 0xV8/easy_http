@@ -113,8 +113,11 @@ class TlsTest < EasyHttpTest
   def refused_for_unprivileged_user?(dir)
     pid = fork do
       begin
+        # Supplementary groups survive change_privilege; drop them so group access cannot grant entry.
+        Process.groups = []
         Process::GID.change_privilege(UNPRIVILEGED)
         Process::UID.change_privilege(UNPRIVILEGED)
+        exit!(3) unless Process.groups.empty?
         EasyHttpMaker::Client.new(ca_path: dir)
         exit!(1)
       rescue ArgumentError
