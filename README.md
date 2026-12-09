@@ -147,7 +147,9 @@ are listed in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-points).
   on one thread, and when they expire together a stray exception can surface in your code after the call returned.
 * On Ruby 2.0 to 2.4, Net::HTTP itself resends an idempotent request once after a per-operation timeout or a
   cut-off response and this cannot be disabled there, so a slow server can see two requests; with a `deadline` set the
-  resend stays within it (Ruby 2.5 and later never resend).
+  resend stays within it (Ruby 2.5 and later never resend). On Ruby 2.0 the resend of an https request fails inside
+  Net::HTTP with an SSL error, so an https read timeout there surfaces as `ConnectionError` rather than its subclass
+  `TimeoutError`; rescue `ConnectionError` to handle both on every Ruby.
 * Short bodies (fewer bytes than Content-Length) are reported as `ConnectionError`.
 * Header names and values are validated; CR, LF and NUL are rejected on every Ruby version. URLs with embedded
   credentials are rejected. Error messages and `inspect` never contain query strings or header values.

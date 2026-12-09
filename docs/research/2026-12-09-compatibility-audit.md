@@ -29,6 +29,7 @@
 | `EASY_HTTP` calls worked inside `Signal.trap` handlers (Ruby 2.4, 4.0) | `ThreadError` whenever a notice was due | AVOIDABLE (found in review) | the notice helper decides without its Mutex there (EH-81) |
 | `Connection_Adapter.connect`: `limit == 0` checked per request, `limit - 1` only at a redirect, so `3.0` and `nil` worked without a redirect | `3.0` raised `ArgumentError`; `nil` raised before any request | AVOIDABLE (found in review) | 0.0.1's lazy countdown, capped at 9 redirects (EH-89) |
 | `EASY_HTTP.get('ftp://…')` crashed (`NoMethodError` on 2.4, `ArgumentError` on 3.3) | `URI::InvalidURIError` | KEPT (0.0.1 also raised; no working code depends on it) | documented here |
+| 0.0.1's instance methods `EASY_HTTP#params_paser`, `#body_parse` and `#header_parse` always raised `NoMethodError` (they called methods that were never defined) | removed, so they still raise `NoMethodError`, with another message | KEPT (they never worked; no code can depend on them) | documented here |
 | `require 'easy_http'` also loaded `cgi` | not loaded | AVOIDABLE | loaded again: the whole library where Ruby ships it, `cgi/escape` on 4.0 (CC-63) |
 | Crashes: 204 and HEAD (`ArgumentError 'invalid response'`), relative and 304 redirects, Ruby 2.0/2.1; `https://` sent in cleartext to port 443; headers and body never sent; `hello` and the Content-Type printed to stdout | fixed | BUGFIX / SECURITY | kept fixed; documented (CC-62) |
 
