@@ -4,11 +4,16 @@ require_relative 'test_helper'
 
 # Static checks of the compatibility rules (CC-2, CC-3, CC-5, CC-21, EH-88).
 class LibConventionsTest < EasyHttpTest
+  # Read as UTF-8 whatever the default external encoding is (US-ASCII on old Rubies).
+  def utf8_lines(file)
+    File.open(file, 'r:UTF-8') { |io| io.readlines }
+  end
+
   FILES = Dir[File.join(LIB_DIR, '**', '*.rb')].sort
 
   def code_lines
     FILES.flat_map do |file|
-      File.readlines(file).each_with_index.map { |line, index| [file, index + 1, line] }
+      utf8_lines(file).each_with_index.map { |line, index| [file, index + 1, line] }
     end.reject { |_, _, line| line.strip.start_with?('#') }
   end
 
@@ -41,7 +46,7 @@ class LibConventionsTest < EasyHttpTest
 
   def test_CC_3_frozen_string_literal_header
     FILES.each do |file|
-      assert_equal "# frozen_string_literal: true\n", File.readlines(file).first, file
+      assert_equal "# frozen_string_literal: true\n", utf8_lines(file).first, file
     end
   end
 
@@ -50,7 +55,7 @@ class LibConventionsTest < EasyHttpTest
   end
 
   def test_CC_21_no_coverage_waivers
-    assert_empty FILES.select { |file| File.read(file).include?('nocov') }
+    assert_empty FILES.select { |file| utf8_lines(file).any? { |line| line.include?('nocov') } }
   end
 
   def test_EH_A7_EH_88_nothing_writes_to_stdout

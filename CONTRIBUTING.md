@@ -47,6 +47,12 @@ The unit suite needs no gems: `ruby -Ilib -Itest test/all.rb` works on a bare Ru
 | `Budget` | Net::HTTP times the TCP connect out itself before Ruby 4.0; two timers firing together leak a second exception | per-operation timeouts are applied only when 0.5 s shorter than the time left (`Budget::MARGIN`), else left unset; on Ruby <= 2.3 a deadline while TLS is being set up right after the TCP connect can leave the socket to GC |
 | `Transport` | Net::HTTP (2.0-2.4) resends idempotent requests once and cannot be told not to | documented (with a deadline the resend stays inside it); tests expect 1 connection when `max_retries=` exists and 2 otherwise |
 | `Response#json` | json 1.x needs `quirks_mode` for scalar documents; `allow_duplicate_key` exists on new json only | both options are always passed; unknown options are ignored |
+| `LegacyPolicy::PROXY_ARGS` | `Net::HTTP.start(host, port)` passes `:ENV` as the proxy on Ruby >= 2.5 and nil before | probed once at load time: `start` is called on a `Net::HTTP` subclass whose `new` throws the argument it receives; nothing connects |
+| `lib/easy_http.rb` | `cgi` is a default gem that Ruby 4.0 only ships as `cgi/escape` (requiring `cgi` warns) | `CGI_FEATURES` is a table: the whole `cgi` where `cgi/core.rb` exists on `$LOAD_PATH`, else `cgi/escape`; no version check |
+| `Transport::RETRY_STALE` | Ruby < 2.5 has no `max_retries=` and Net::HTTP retries idempotent requests itself | the pool retries a stale reused connection (EOF, reset, pipe, abort, or `SSLError` when OpenSSL 3 sees a drop without close_notify) only where `max_retries=` exists, so there is never a second retry |
+| `WarningProbe` (tests) | Ruby 2.4 has `Warning.warn` but `Kernel#warn` calls it only from 2.5 | the hook tests run only where a capability probe sees `Kernel#warn` reach the hook |
+| `test/*` file reads | the default external encoding is US-ASCII on Ruby 2.0 to 2.4 containers | text fixtures are opened with `'r:UTF-8'` |
+| `Response#text` | `String#encode` to the same encoding replaces nothing and `String#scrub` is Ruby >= 2.1 | the body is encoded through UTF-16 (`Response::PIVOTS`) with `invalid:`/`undef:` replacement |
 | `Legacy` | `Net::HTTPServerException` was renamed `HTTPClientException` | the gem calls `response.error!` and never names either constant |
 
 Note on json 1.x (Ruby 2.0 to 2.3): scalar documents such as `3` or `"x"` are only accepted with `quirks_mode: true`,

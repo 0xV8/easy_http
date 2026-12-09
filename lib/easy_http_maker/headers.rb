@@ -15,11 +15,28 @@ module EasyHttpMaker
       headers.each_with_object({}) do |(name, value), out|
         name = String.new(name.to_s).freeze
         value = String.new(value.to_s).freeze
-        raise ArgumentError, "invalid header name: #{name.inspect}" unless NAME =~ name
-        raise ArgumentError, "invalid header value for #{name}" if FORBIDDEN_VALUE_CHARS.any? { |c| value.include?(c) }
+        raise ArgumentError, "invalid header name: #{name.inspect}" unless valid_name?(name)
+        raise ArgumentError, "invalid header value for #{name}" unless valid_value?(value)
         out.delete_if { |key, _| key.casecmp(name) == 0 }
-        out[name] = value
+        # Binary copies: Net::HTTP joins the header block into one String, which
+        # raises when values have different non-ASCII encodings.
+        out[name.b.freeze] = value.b.freeze
       end
+    end
+
+    # Names and values must be text in an ASCII-compatible encoding without
+    # invalid bytes: matching or searching anything else raises (or, inside
+    # Net::HTTP, fails later), so it is rejected the same way on every Ruby.
+    def valid_name?(name)
+      text?(name) && !(NAME =~ name).nil?
+    end
+
+    def valid_value?(value)
+      text?(value) && FORBIDDEN_VALUE_CHARS.none? { |c| value.include?(c) }
+    end
+
+    def text?(string)
+      string.encoding.ascii_compatible? && string.valid_encoding?
     end
 
     # Later sets win; names are compared case-insensitively.

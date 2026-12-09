@@ -1,78 +1,97 @@
 # frozen_string_literal: true
 
+require 'json'
+require 'net/http'
+require 'uri'
 require_relative '../easy_http_maker'
-require_relative 'deprecation'
+require_relative 'legacy_session'
+require_relative 'legacy_statuses'
 
-# Deprecated facade with the 0.0.1 interface; use EasyHttpMaker::Client.
+# The names 0.0.1 defined, kept as a thin layer over the library (EH-89).
+module Easy_http_Response
+  SESSION = EasyHttpMaker.const_get(:LegacySession)
+  private_constant :SESSION
+
+  class Http_response
+    def initialize(response)
+      raise ArgumentError, 'invalid response' if response.nil?
+      @response = response
+    end
+
+    def parse_body
+      rs_json
+    end
+
+    def rs_json
+      SESSION.parse(@response)
+    end
+  end
+end
+
+module Send_request
+  SESSION = EasyHttpMaker.const_get(:LegacySession)
+  private_constant :SESSION
+
+  class Connection_Adapter
+    # 0.0.1: follows at most +limit - 1+ redirects; the result is the parsed body.
+    def self.connect(http_method, url, options, limit = 10)
+      raise ArgumentError, 'too many HTTP redirects' if limit == 0
+      SESSION.run(http_method, url, options, limit)
+    end
+
+    def self.normalize_url(url)
+      SESSION.normalize_url(url)
+    end
+
+    def self.response_parser(response)
+      Easy_http_Response::Http_response.new(response).parse_body
+    end
+  end
+end
+
+module Easy_http_Request
+  class Request
+    include Send_request
+
+    def initialize(http_method, url, option = {})
+      SESSION.check(http_method, url)
+      @http_method = http_method
+      @option = option
+      @url = url
+    end
+
+    def connect
+      Send_request::Connection_Adapter.connect(@http_method, @url, @option)
+    end
+  end
+end
+
+# Deprecated: use EasyHttpMaker::Client.
 class EASY_HTTP
-  SCHEME = %r{\A[a-z][a-z0-9+.-]*://}i.freeze
-  JSON_START = /\A\s*[\[{]/.freeze
+  include Easy_http_Request
 
-  class << self
-    %w[get post put patch].each do |verb|
-      define_method(verb) { |url, options = {}| perform(verb, url, options) }
-    end
+  def self.get(url, options = {})
+    request_type Net::HTTP::Get, url, options
+  end
 
-    private
+  def self.post(url, options = {})
+    request_type Net::HTTP::Post, url, options
+  end
 
-    # Replacement errors are raised after the rescue block, so Ruby does not
-    # link them to the error they replace (re-raising +original+ from inside the
-    # block creates a cause cycle on Ruby 2.1 to 2.3).
-    def perform(verb, url, options)
-      EasyHttpMaker::Deprecation.warn_once
-      raise ArgumentError, 'URL Not Found!' if url.nil?
-      options = {} if options.nil?
-      raise ArgumentError, 'options must be a Hash' unless options.is_a?(Hash)
-      failure = nil
-      begin
-        return interpret(send_request(verb, url, options))
-      rescue EasyHttpMaker::ConnectionError => e
-        failure = e.original || e
-      rescue EasyHttpMaker::TooManyRedirects
-        failure = ArgumentError.new('too many HTTP redirects')
-      rescue EasyHttpMaker::InvalidURLError => e
-        failure = URI::InvalidURIError.new(e.message)
-      end
-      raise failure
-    end
+  def self.put(url, options = {})
+    request_type Net::HTTP::Put, url, options
+  end
 
-    def send_request(verb, url, options)
-      json, body = split_body(option(options, :body))
-      EasyHttpMaker::Client.new(max_redirects: 10).request(
-        verb, with_scheme(url), headers: option(options, :headers) || {}, json: json, body: body
-      )
-    end
+  def self.patch(url, options = {})
+    request_type Net::HTTP::Patch, url, options
+  end
 
-    def option(options, key)
-      options[key] || options[key.to_s]
-    end
+  # 0.0.1's public method, and its only way to send DELETE, HEAD or OPTIONS.
+  def self.request_type(http_method, url, options = {})
+    Easy_http_Request::Request.new(http_method, url, options).connect
+  end
 
-    # Returns [json, raw body].
-    def split_body(body)
-      case body
-      when nil then [nil, nil]
-      when Hash, Array then [body, nil]
-      when String then [nil, body]
-      else raise ArgumentError, 'body must be a Hash, Array, String or nil'
-      end
-    end
-
-    # 0.0.1 defaulted to cleartext http://; 1.0 defaults to https://.
-    def with_scheme(url)
-      url = url.to_s
-      SCHEME =~ url ? url : "https://#{url}"
-    end
-
-    def interpret(response)
-      response.raw.error! unless response.success?
-      body = response.body
-      return nil if body.empty?
-      return body unless JSON_START =~ body
-      begin
-        response.json
-      rescue EasyHttpMaker::ParseError
-        body
-      end
-    end
+  def body_parser(body = {})
+    body.to_json
   end
 end

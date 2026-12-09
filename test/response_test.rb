@@ -86,4 +86,54 @@ class ResponseTest < EasyHttpTest
     response = fetch(200, { 'X-Token' => 'tok' }, 'sensitive')
     assert_match(%r{\A#<EasyHttpMaker::Response 200 http://127\.0\.0\.1:\d+/r>\z}, response.inspect)
   end
+
+  def text_of(body, content_type = nil)
+    headers = content_type ? { 'Content-Type' => content_type } : {}
+    fetch(200, headers, body).text
+  end
+
+  def test_EH_65_text_is_utf_8_and_body_stays_raw
+    response = fetch(200, { 'Content-Type' => 'text/plain' }, "caf\u00e9")
+    assert_equal Encoding::UTF_8, response.text.encoding
+    assert_equal "caf\u00e9", response.text
+    assert_equal Encoding::ASCII_8BIT, response.body.encoding
+    assert_equal "caf\u00e9".bytes, response.body.bytes
+  end
+
+  def test_EH_65_text_converts_from_the_content_type_charset
+    latin = "caf\xE9".dup.force_encoding('BINARY')
+    assert_equal "caf\u00e9", text_of(latin, 'text/plain; charset=ISO-8859-1')
+    assert_equal "caf\u00e9", text_of(latin, 'text/plain; CHARSET="iso-8859-1"')
+    sjis = "\x93\xFA\x96\x7B".dup.force_encoding('BINARY')
+    assert_equal "\u65E5\u672C", text_of(sjis, 'text/html;charset=Shift_JIS')
+    utf16 = "h\u00ee".encode('UTF-16LE').force_encoding('BINARY')
+    assert_equal "h\u00ee", text_of(utf16, 'text/plain; charset=utf-16le')
+  end
+
+  def test_EH_65_invalid_bytes_become_the_replacement_character
+    assert_equal "a\uFFFDb", text_of("a\xFFb".dup.force_encoding('BINARY'))
+    assert_equal "a\uFFFDb", text_of("a\xFFb".dup.force_encoding('BINARY'), 'text/plain; charset=utf-8')
+    assert_equal "ok\uFFFD", text_of("ok\xE2\x82".dup.force_encoding('BINARY'))
+  end
+
+  def test_EH_65_unmappable_bytes_become_the_replacement_character
+    assert_equal "a\uFFFDb", text_of("a\x81b".dup.force_encoding('BINARY'), 'text/plain; charset=windows-1252')
+  end
+
+  def test_EH_65_unknown_charsets_fall_back_to_utf_8
+    assert_equal "caf\u00e9", text_of("caf\u00e9", 'text/plain; charset=no-such-charset')
+    assert_equal 'x', text_of('x', 'text/plain; charset=')
+    assert_equal 'x', text_of('x', 'text/plain; charset=utf-7x')
+  end
+
+  def test_EH_65_charsets_without_a_converter_fall_back_to_utf_8
+    assert_equal "caf\u00e9", text_of("caf\u00e9", 'text/plain; charset=UTF-7')
+  end
+
+  def test_EH_65_empty_body_and_a_new_string_each_time
+    assert_equal '', text_of('')
+    response = fetch(200, {}, 'abc')
+    refute_same response.text, response.text
+    assert_equal 'abc', response.text
+  end
 end

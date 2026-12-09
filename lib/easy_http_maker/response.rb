@@ -10,6 +10,12 @@ module EasyHttpMaker
     # newer json versions ignore it.
     JSON_OPTIONS = { create_additions: false, quirks_mode: true, allow_duplicate_key: true }.freeze
 
+    CHARSET = /charset\s*=\s*"?([^";\s]+)/i.freeze
+    REPLACEMENT = "\uFFFD"
+    # Encoding the text is passed through; a same-encoding encode replaces nothing.
+    PIVOTS = Hash.new(Encoding::UTF_16LE).merge(Encoding::UTF_16LE => Encoding::UTF_16BE).freeze
+    LOSSY = { invalid: :replace, undef: :replace, replace: REPLACEMENT }.freeze
+
     attr_reader :status, :headers, :body, :url, :raw
 
     # The URL without its query string, safe for messages and logs.
@@ -59,6 +65,17 @@ module EasyHttpMaker
       raise ParseError.new('response body is not valid JSON', error)
     end
 
+    # The body as UTF-8 text (EH-65): converted from the Content-Type charset
+    # (UTF-8 when absent or unknown to Ruby), bytes that do not map become
+    # U+FFFD. Converting through UTF-16 is what makes the replacement happen
+    # for UTF-8 input too (a same-encoding encode replaces nothing) without
+    # String#scrub, which Ruby 2.0 lacks. Always a new String.
+    def text
+      decoded, failure = attempt_text(charset_encoding)
+      decoded, = attempt_text(Encoding::UTF_8) if failure
+      decoded
+    end
+
     def raise_for_status!
       message = "HTTP #{status} for #{self.class.display_url(url)}"
       raise ClientError.new(message, self) if client_error?
@@ -76,6 +93,22 @@ module EasyHttpMaker
       headers = {}
       raw.each_header { |name, value| headers[name] = value }
       headers.freeze
+    end
+
+    def charset_encoding
+      name = header('content-type').to_s[CHARSET, 1]
+      return Encoding::UTF_8 unless name
+      Encoding.find(name) || Encoding::UTF_8
+    rescue ArgumentError
+      Encoding::UTF_8
+    end
+
+    # Returns [text, failure]; Ruby has no converter for some encodings.
+    def attempt_text(encoding)
+      source = body.dup.force_encoding(encoding)
+      [source.encode(PIVOTS[encoding], **LOSSY).encode(Encoding::UTF_8, **LOSSY), nil]
+    rescue EncodingError => e
+      [nil, e]
     end
 
     def parse_json

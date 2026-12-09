@@ -1,10 +1,14 @@
 # frozen_string_literal: true
 
 require 'json'
+require 'openssl'
 require 'uri'
 require_relative 'budget'
 require_relative 'errors'
 require_relative 'headers'
+require_relative 'json_body'
+require_relative 'policy'
+require_relative 'pool'
 require_relative 'response'
 require_relative 'target'
 require_relative 'transport'
@@ -14,26 +18,25 @@ module EasyHttpMaker
   # Configurable, immutable and thread-safe HTTP client.
   class Client
     DEFAULT_MAX_RESPONSE_BYTES = 10 * 1024 * 1024
-    VERBS = Transport::REQUEST_CLASSES.keys.freeze
-    REDIRECT_STATUSES = [301, 302, 303, 307, 308].freeze
-    KEEP_METHOD_STATUSES = [307, 308].freeze
     CROSS_ORIGIN_HEADERS = %w[Authorization Cookie Proxy-Authorization Host].freeze
     BODY_HEADERS = %w[Content-Type Content-Length].freeze
-    private_constant :REDIRECT_STATUSES, :KEEP_METHOD_STATUSES, :CROSS_ORIGIN_HEADERS, :BODY_HEADERS
+    private_constant :CROSS_ORIGIN_HEADERS, :BODY_HEADERS
 
+    # The client of the EASY_HTTP facade: the same class with another policy.
+    def self.build(policy, settings)
+      client = allocate
+      client.send(:configure, policy, settings)
+      client
+    end
+    private_class_method :build
+
+    # Does nothing but #configure, which Client.build also runs.
     def initialize(open_timeout: 10, read_timeout: 30, write_timeout: 30, deadline: nil, max_redirects: 5,
-                   max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES, headers: {}, ca_file: nil, ca_path: nil)
-      @timeouts = {
-        open: positive_number!(:open_timeout, open_timeout),
-        read: positive_number!(:read_timeout, read_timeout),
-        write: positive_number!(:write_timeout, write_timeout)
-      }.freeze
-      @deadline = deadline.nil? ? nil : positive_number!(:deadline, deadline)
-      @max_redirects = integer_at_least!(:max_redirects, max_redirects, 0)
-      @max_response_bytes = max_response_bytes.nil? ? nil : integer_at_least!(:max_response_bytes, max_response_bytes, 1)
-      @headers = Headers.merge({ 'User-Agent' => "easy_http_maker/#{VERSION}" }, Headers.normalize(headers)).freeze
-      @transport = Transport.new(@timeouts, @max_response_bytes, optional_path(ca_file), optional_path(ca_path))
-      freeze
+                   max_response_bytes: DEFAULT_MAX_RESPONSE_BYTES, headers: {}, ca_file: nil, ca_path: nil,
+                   keep_alive: false)
+      configure(Policy.new, open_timeout: open_timeout, read_timeout: read_timeout, write_timeout: write_timeout,
+                            deadline: deadline, max_redirects: max_redirects, max_response_bytes: max_response_bytes,
+                            headers: headers, ca_file: ca_file, ca_path: ca_path, keep_alive: keep_alive)
     end
 
     def get(url, query: nil, headers: {})
@@ -73,14 +76,63 @@ module EasyHttpMaker
       follow(verb, uri, merged, payload, Budget.new(@deadline))
     end
 
+    # Closes the idle keep-alive connections (EH-47). The client stays usable.
+    def close
+      @transport.close
+    end
+
     # Header values are never shown.
     def inspect
       "#<#{self.class} open_timeout=#{@timeouts[:open]} read_timeout=#{@timeouts[:read]} " \
         "write_timeout=#{@timeouts[:write]} deadline=#{@deadline.inspect} max_redirects=#{@max_redirects} " \
-        "max_response_bytes=#{@max_response_bytes.inspect} headers=[#{@headers.keys.join(', ')}]>"
+        "max_response_bytes=#{@max_response_bytes.inspect} keep_alive=#{@keep_alive} " \
+        "headers=[#{@headers.keys.join(', ')}]>"
     end
 
     private
+
+    # Shared by #initialize and the internal client of the EASY_HTTP facade,
+    # which passes its own policy; +settings+ holds the options of #initialize.
+    def configure(policy, settings)
+      @policy = policy
+      @timeouts = {
+        open: positive_number!(:open_timeout, settings[:open_timeout]),
+        read: positive_number!(:read_timeout, settings[:read_timeout]),
+        write: positive_number!(:write_timeout, settings[:write_timeout])
+      }.freeze
+      @deadline = settings[:deadline].nil? ? nil : positive_number!(:deadline, settings[:deadline])
+      @max_redirects = integer_at_least!(:max_redirects, settings[:max_redirects], 0)
+      limit = settings[:max_response_bytes]
+      @max_response_bytes = limit.nil? ? nil : integer_at_least!(:max_response_bytes, limit, 1)
+      @headers = Headers.merge(policy.default_headers, Headers.normalize(settings[:headers])).freeze
+      @keep_alive = settings[:keep_alive]
+      raise ArgumentError, 'keep_alive must be true or false' unless [true, false].include?(@keep_alive)
+      store = build_store(settings[:ca_file], settings[:ca_path])
+      @transport = Transport.new(@timeouts, @max_response_bytes, store, policy, @keep_alive ? Pool.new : nil)
+      freeze
+    end
+
+    # One CA store for every connection instead of reading the files per
+    # connection (EH-46). The raise happens outside the rescue (no cause).
+    def build_store(ca_file, ca_path)
+      return nil if ca_file.nil? && ca_path.nil?
+      store = OpenSSL::X509::Store.new
+      failure = load_authorities(store, optional_path(ca_file), optional_path(ca_path))
+      raise ArgumentError, 'ca_file or ca_path is not readable' if failure
+      store
+    end
+
+    # Returns a failure description, or nil when everything loaded.
+    def load_authorities(store, ca_file, ca_path)
+      return 'ca_file' if ca_file && !File.file?(ca_file)
+      return 'ca_path' if ca_path && !(File.directory?(ca_path) && File.executable?(ca_path))
+      Dir.entries(ca_path) if ca_path # EACCES when the directory cannot be listed
+      store.add_file(ca_file) if ca_file
+      store.add_path(ca_path) if ca_path
+      nil
+    rescue OpenSSL::X509::StoreError, SystemCallError => e
+      e.class.name
+    end
 
     def positive_number!(name, value)
       return value if value.is_a?(Numeric) && value.real? && value.to_f.finite? && value > 0
@@ -98,7 +150,7 @@ module EasyHttpMaker
 
     def normalize_verb(method)
       verb = method.to_s.upcase
-      raise ArgumentError, "unsupported HTTP method: #{method.to_s.inspect}" unless VERBS.include?(verb)
+      raise ArgumentError, "unsupported HTTP method: #{method.to_s.inspect}" unless @policy.verbs.include?(verb)
       verb
     end
 
@@ -107,7 +159,7 @@ module EasyHttpMaker
       given = [json, form, body].count { |value| !value.nil? }
       raise ArgumentError, 'pass at most one of json, form and body' if given > 1
       return [nil, nil] if given.zero?
-      return [JSON.generate(json, quirks_mode: true), 'application/json'] unless json.nil?
+      return [JsonBody.generate(json), 'application/json'] unless json.nil?
       return [URI.encode_www_form(checked_form(form)), 'application/x-www-form-urlencoded'] unless form.nil?
       raise ArgumentError, 'body must be a String' unless body.is_a?(String)
       [body, 'application/octet-stream']
@@ -141,11 +193,17 @@ module EasyHttpMaker
 
     # A blank Location counts as absent.
     def follow?(response)
-      @max_redirects > 0 && REDIRECT_STATUSES.include?(response.status) && !response.header('location').to_s.strip.empty?
+      @max_redirects > 0 && redirect?(response)
+    end
+
+    # A redirect status with a Location, whatever the redirect limit.
+    def redirect?(response)
+      @policy.redirect_statuses.include?(response.status) && !response.header('location').to_s.strip.empty?
     end
 
     def redirect_target(current, location)
-      target = Target.parse(resolve_location(current, location.strip), RedirectError)
+      joined = @policy.sanitize_location(resolve_location(current, location.strip)).to_s
+      target = Target.parse(joined, RedirectError)
       if Target.https?(current) && !Target.https?(target)
         raise RedirectError, 'refusing to follow an https to http redirect'
       end
@@ -166,7 +224,7 @@ module EasyHttpMaker
     end
 
     def redirect_verb(status, verb)
-      return verb if KEEP_METHOD_STATUSES.include?(status) || verb == 'HEAD'
+      return verb if @policy.keep_method_statuses.include?(status) || verb == 'HEAD'
       status == 303 || verb == 'POST' ? 'GET' : verb
     end
   end

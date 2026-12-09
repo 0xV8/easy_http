@@ -42,6 +42,14 @@ module EasyHttpMaker
       [uri.scheme.downcase, uri.hostname.downcase, uri.port]
     end
 
+    # A copy of +uri+ without user information.
+    def without_userinfo(uri)
+      clean = uri.dup
+      clean.user = nil
+      clean.password = nil
+      clean
+    end
+
     # Returns [uri, parse failure].
     def coerce(url, error_class)
       return attempt_parse(url) if url.is_a?(String)

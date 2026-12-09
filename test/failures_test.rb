@@ -116,4 +116,66 @@ class FailuresTest < EasyHttpTest
     refute_includes error.message, 's3cret'
     refute_includes error.full_message, 's3cret' if error.respond_to?(:full_message)
   end
+
+  def test_EH_72_message_is_method_url_class_and_the_original_message
+    port = closed_port
+    error = assert_raises(EasyHttpMaker::ConnectionError) { client.get("http://127.0.0.1:#{port}/p?q=1") }
+    prefix = "GET http://127.0.0.1:#{port}/p failed: #{error.original.class}"
+    assert error.message.start_with?(prefix), error.message
+    assert_match(/\A#{Regexp.escape(prefix)}: \S/, error.message)
+    assert_includes error.message, error.original.message
+  end
+
+  def test_EH_72_a_message_that_begins_with_the_class_name_is_not_repeated
+    server = start_server { |_request| ->(_socket) { sleep 2 } }
+    error = assert_raises(EasyHttpMaker::TimeoutError) { EasyHttpMaker::Client.new(read_timeout: 0.2).get(server.url('/p')) }
+    assert_equal "GET #{server.url('/p')} failed: #{error.original.class}", error.message
+  end
+
+  # Ruby skips environment proxies for loopback targets, so the https target is
+  # an unresolvable host; the proxy refuses the CONNECT.
+  def with_proxy_env(proxy)
+    names = %w[https_proxy HTTPS_PROXY http_proxy HTTP_PROXY no_proxy NO_PROXY]
+    saved = names.map { |name| [name, ENV[name]] }
+    names.each { |name| ENV[name] = nil }
+    ENV['http_proxy'] = proxy.url # Net::HTTP reads http_proxy for https targets too
+    ENV['no_proxy'] = ''
+    yield
+  ensure
+    saved.each { |name, value| ENV[name] = value }
+  end
+
+  def test_EH_44_a_proxy_refusing_connect_is_a_connection_error
+    [407, 502].each do |status|
+      proxy = ConnectProxy.new(status).start
+      begin
+        error = with_proxy_env(proxy) do
+          assert_raises(EasyHttpMaker::ConnectionError, status.to_s) { client.get('https://example.invalid/p?q=secret') }
+        end
+        # Net::HTTP.new reads the proxy from the environment on every supported Ruby.
+        assert_kind_of Net::ProtocolError, error.original
+        assert_match(/\ACONNECT example\.invalid:443/, proxy.recorded.first)
+        refute_includes error.message, 'secret'
+      ensure
+        proxy.stop
+      end
+    end
+  end
+
+  def test_EH_87_the_facade_re_raises_the_proxy_error_unchanged
+    proxy = ConnectProxy.new(407).start
+    # The facade's proxy is whatever Net::HTTP.start passes (what changed in Ruby 2.5 is `start`: :ENV from
+    # 2.5, nil before), unlike Net::HTTP.new, which has always read the environment.
+    probe = Class.new(Net::HTTP) do
+      def self.new(_host, _port = nil, proxy = nil, *_rest)
+        throw :probe, proxy
+      end
+    end
+    expected = catch(:probe) { probe.start('x.invalid') } == :ENV ? Net::ProtocolError : SocketError
+    with_proxy_env(proxy) do
+      assert_raises(expected) { capture_stderr { EASY_HTTP.get('https://example.invalid/') } }
+    end
+  ensure
+    proxy.stop
+  end
 end

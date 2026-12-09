@@ -68,4 +68,70 @@ class HeadersTest < EasyHttpTest
     assert_includes error.message, 'X-Api-Key'
     refute_includes error.message, 's3cret'
   end
+
+  def test_EH_30_invalid_or_non_ascii_compatible_encodings_raise_argument_error
+    client = EasyHttpMaker::Client.new
+    server = start_server { |_request| OK_REPLY }
+    bad = [
+      { 'X-A' => "\xFF".dup.force_encoding('UTF-8') },
+      { 'X-A' => 'ok'.encode('UTF-16LE') },
+      { 'X-A'.encode('UTF-16LE') => 'ok' },
+      { "X-\xFF".dup.force_encoding('UTF-8') => 'ok' },
+      { 'X-A' => "a\u3042".encode('UTF-16BE') }
+    ]
+    bad.each do |headers|
+      error = assert_raises(ArgumentError, headers.inspect) { client.get(server.url, headers: headers) }
+      assert_instance_of ArgumentError, error
+      assert_match(/invalid header/, error.message)
+      assert_raises(ArgumentError) { EasyHttpMaker::Client.new(headers: headers) }
+    end
+    assert_empty server.requests
+  end
+
+  def test_EH_30_valid_non_utf_8_ascii_compatible_values_are_sent
+    server = start_server { |_request| OK_REPLY }
+    EasyHttpMaker::Client.new.get(server.url, headers: { 'X-Latin' => 'abc'.dup.force_encoding('ISO-8859-1') })
+    assert_equal 'abc', last_request(server).headers['x-latin']
+  end
+
+  # Net::HTTP joins the header block into one String and raises for mixed non-ASCII encodings.
+  def mixed_headers
+    {
+      'ISO-8859-1 with UTF-8' => { 'X-L' => "caf\xE9".dup.force_encoding('ISO-8859-1'), 'X-U' => "caf\u00e9" },
+      'binary with UTF-8' => { 'X-B' => "caf\xE9".b, 'X-U' => "caf\u00e9" },
+      'Windows-1252 with binary and UTF-8' => { 'X-W' => "\x80".dup.force_encoding('Windows-1252'), 'X-B' => "\xFF".b,
+                                                  'X-U' => "\u00e9" }
+    }
+  end
+
+  def test_EH_30_values_in_different_encodings_are_sent_as_their_exact_bytes
+    server = start_server { |_request| OK_REPLY }
+    mixed_headers.each do |name, headers|
+      EasyHttpMaker::Client.new.get(server.url, headers: headers)
+      sent = last_request(server).headers
+      headers.each { |key, value| assert_equal value.b, sent[key.downcase].b, "#{name} #{key}" }
+    end
+  end
+
+  def test_EH_30_the_facade_sends_mixed_encodings_too
+    server = start_server { |_request| [200, {}, '{"ok":true}'] }
+    mixed_headers.each do |name, headers|
+      assert_equal({ 'ok' => true }, capture_stderr_value { EASY_HTTP.get(server.url, headers: headers) }, name)
+      sent = last_request(server).headers
+      headers.each { |key, value| assert_equal value.b, sent[key.downcase].b, "#{name} #{key}" }
+    end
+  end
+
+  def capture_stderr_value
+    result = nil
+    capture_stderr { result = yield }
+    result
+  end
+
+  def test_EH_30_normalized_headers_are_frozen_binary_copies
+    client = EasyHttpMaker::Client.new(headers: { 'X-A' => "caf\u00e9" })
+    value = client.instance_variable_get(:@headers)['X-A']
+    assert_equal Encoding::ASCII_8BIT, value.encoding
+    assert value.frozen?
+  end
 end

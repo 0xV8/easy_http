@@ -9,7 +9,8 @@ require_relative 'tls'
 # The handler block receives a TestServer::Request and returns either
 # [status, headers, body] (headers values may be Arrays for repeated fields)
 # or a callable that receives the socket and writes the response itself, which
-# is how slow, truncated and malformed responses are produced.
+# is how slow, truncated and malformed responses are produced; a callable that
+# returns :keep_alive leaves the connection open for the next request.
 class TestServer
   Request = Struct.new(:method, :target, :path, :query, :headers, :body)
 
@@ -27,6 +28,7 @@ class TestServer
     @handler = handler
     @requests = []
     @connections = 0
+    @closed = 0
     @mutex = Mutex.new
     @sockets = []
   end
@@ -77,6 +79,19 @@ class TestServer
     @mutex.synchronize { @connections }
   end
 
+  # Connections whose service ended: the client closed them (or they failed).
+  def closed_connections
+    @mutex.synchronize { @closed }
+  end
+
+  # Waits (up to +seconds+) until +count+ connections have been closed; returns
+  # whether they were. Waiting for an event, not measuring time.
+  def wait_closed(count, seconds = 5)
+    limit = Time.now + seconds
+    sleep 0.01 while closed_connections < count && Time.now < limit
+    closed_connections >= count
+  end
+
   private
 
   def accept_loop
@@ -102,14 +117,14 @@ class TestServer
     nil
   ensure
     close_quietly(socket)
+    @mutex.synchronize { @closed += 1 }
   end
 
   # Returns false when the connection should be closed.
   def respond(socket, request)
     result = @handler.call(request)
     if result.respond_to?(:call)
-      result.call(socket)
-      return false
+      return result.call(socket) == :keep_alive
     end
     status, headers, body = result
     socket.write(self.class.response(status, headers, body, request.method == 'HEAD'))
@@ -122,7 +137,7 @@ class TestServer
     method, target = line.split(' ')
     headers = {}
     while (header = socket.gets("\r\n")) && header != "\r\n"
-      name, value = header.chomp.split(':', 2)
+      name, value = header.b.chomp.split(':', 2)
       headers[name.downcase] = value.to_s.strip
     end
     body = socket.read(headers['content-length'].to_i).to_s

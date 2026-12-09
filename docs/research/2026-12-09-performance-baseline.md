@@ -33,5 +33,28 @@
   - removing the deadline guard, because it would break the hard total deadline against slow or trickling servers;
   - micro-optimisations under 1% each: a single `URI.parse`, avoiding `URI.join`, a single `Accept-Encoding`.
 
-## After
-To be added with the phase-2 change (CC-70), using the scripts in `bench/`.
+## After (phase 2, CC-70/71)
+Measured with `bench/run_easy.sh` (the same scenarios as the baseline) on the same noisy host, Ruby 4.0.7, in-process
+servers. Cells are wall µs / CPU µs / objects per request; the wall figures vary by about 2× between runs, so read CPU
+and objects. `Client` is the default client, `keep_alive: true` is `Client.new(keep_alive: true)`.
+
+| Scenario | `Client` (default) | `Client`, `keep_alive: true` | raw Net::HTTP, one-shot | raw Net::HTTP, persistent |
+|---|---|---|---|---|
+| HTTP GET, small JSON | 888 / 561 / 231 | 568 / 348 / 213 | 2295 / 611 / 176 | 320 / 180 / 135 |
+| HTTPS GET, small JSON | 10545 / 3268 / 307 | 710 / 428 / 218 | 10419 / 3354 / 252 | 396 / 202 / 140 |
+| GET 1 MiB | 5081 / 2333 / 298 | 5454 / 3330 / 279 | 6631 / 2108 / 243 | 3121 / 1608 / 201 |
+| POST `json:` | 2757 / 843 / 273 | 1116 / 457 / 255 | 2787 / 677 / 217 | 326 / 196 / 176 |
+| with `deadline:` | 807 / 497 / 242 | 515 / 382 / 224 | 1043 / 493 / 186 | 272 / 209 / 144 |
+| 2-hop redirect | 3184 / 1727 / 761 | 1149 / 867 / 707 | 5867 / 1608 / 527 | 826 / 485 / 393 |
+| legacy `EASY_HTTP.get` | 3288 / 824 / 274 | 387 / 294 / 213 (`Client` with `keep_alive: true`) | 2365 / 599 / 176 | 553 / 188 / 135 |
+
+- **Gain of `keep_alive: true`:** HTTPS needs about 7.6× less CPU (3268 → 428 µs) and 15× less wall time; plain HTTP
+  about 1.6× less CPU; a 2-hop redirect about 2× less CPU. The facade never keeps connections alive; its row shows
+  what a migrated call gains.
+- **1 MiB:** the body dominates and the differences are noise (the CPU gap between the two columns changed sign
+  between runs).
+- **Objects:** the pool and the per-origin lookup add no allocations beyond the 18 fewer objects a reused connection
+  saves (no new `Net::HTTP`, no TLS context).
+- **CA store (EH-46):** built once at construction; the HTTPS runs above use `ca_file:`.
+- **Versus the baseline:** the default `Client` rows are within the host noise of the baseline (the host was less
+  loaded this time, so wall times are lower); the gem's own cost remains about 55 objects per hop.

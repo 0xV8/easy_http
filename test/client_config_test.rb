@@ -64,4 +64,29 @@ class ClientConfigTest < EasyHttpTest
     assert_empty Client.instance_variables
     assert_empty Client.class_variables
   end
+
+  # EH-71: nothing the gem creates shows header values, userinfo or proxy credentials.
+  def test_EH_71_no_internal_object_shows_secrets_in_inspect
+    secrets = %w[hdr-s3cret user-s3cret proxy-s3cret]
+    server = start_server { |_request| OK_REPLY }
+    with_env('http_proxy', 'http://puser:proxy-s3cret@127.0.0.1:1') do
+      with_env('no_proxy', '127.0.0.1') do
+        client = EasyHttpMaker::Client.new(keep_alive: true, headers: { 'Authorization' => 'Bearer hdr-s3cret' })
+        client.get(server.url('/p?token=user-s3cret'), headers: { 'X-Key' => 'user-s3cret' })
+        transport = client.instance_variable_get(:@transport)
+        policy = client.instance_variable_get(:@policy)
+        legacy = EasyHttpMaker.const_get(:LegacyPolicy).new(Net::HTTP::Get)
+        session = EasyHttpMaker.const_get(:LegacySession)
+        objects = [client, transport, transport.instance_variable_get(:@pool), policy, legacy, session,
+                   EasyHttpMaker.const_get(:Pool).new, EasyHttpMaker.const_get(:Policy).new]
+        objects.each do |object|
+          text = object.inspect
+          secrets.each { |secret| refute_includes text, secret, text }
+          refute_includes text, 'Bearer'
+        end
+        assert_match(/idle=1/, transport.instance_variable_get(:@pool).inspect)
+        assert_match(/keep_alive=true/, transport.inspect)
+      end
+    end
+  end
 end
