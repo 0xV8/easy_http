@@ -14,7 +14,7 @@ The unit suite needs no gems: `ruby -Ilib -Itest test/all.rb` works on a bare Ru
 |---|---|
 | `ruby -Ilib -Itest test/all.rb` or `rake` | unit suite |
 | `rake coverage` | suite with the 100% line and branch gate (Ruby 4.0) |
-| `WARNINGS_GATE=1 ruby -w -Ilib -Itest test/all.rb` | fails on any warning that points into `lib/`; needs Ruby 2.4 or later (`Warning.warn`), and `-w` also enables deprecation warnings on 2.7.2 and later (`-W:deprecated` is rejected by 2.4-2.6). CI runs it on 2.4-4.0; on 2.0-2.3 CI runs the plain suite, which must also pass under `ruby -w` |
+| `WARNINGS_GATE=1 ruby -w -Ilib -Itest test/all.rb` | fails on any warning that points into `lib/`; needs Ruby 2.4 or later (`Warning.warn`), and `-w` also enables deprecation warnings on 2.7.2 and later (`-W:deprecated` is rejected by 2.4-2.6). CI runs it on 2.4-4.0; on 2.0-2.3 CI runs the suite under `ruby -w` |
 | `COVERAGE=1 bundle exec ruby -Ilib -Itest test/errors_test.rb` | gate self-test (CC-22): one file alone must exit with status 2 |
 | `rake package_smoke` | build the gem, install it into an empty GEM_HOME and use it from outside the repo |
 | `EASY_HTTP_MAKER_LIVE=1 rake live` | opt-in checks against example.com and github.com |
