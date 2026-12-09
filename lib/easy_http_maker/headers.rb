@@ -1,0 +1,41 @@
+# frozen_string_literal: true
+
+module EasyHttpMaker
+  # Header validation and case-insensitive merging (EH-14, EH-30). Internal.
+  module Headers
+    NAME = /\A[!\#$%&'*+\-.^_`|~0-9A-Za-z]+\z/.freeze
+    FORBIDDEN_VALUE_CHARS = ["\r", "\n", "\0"].freeze
+
+    module_function
+
+    # Validated copy of +headers+. Names and values are copied into frozen
+    # Strings and validated on the copy, so the caller cannot change them later.
+    def normalize(headers)
+      raise ArgumentError, 'headers must be a Hash' unless headers.is_a?(Hash)
+      headers.each_with_object({}) do |(name, value), out|
+        name = String.new(name.to_s).freeze
+        value = String.new(value.to_s).freeze
+        raise ArgumentError, "invalid header name: #{name.inspect}" unless NAME =~ name
+        raise ArgumentError, "invalid header value for #{name}" if FORBIDDEN_VALUE_CHARS.any? { |c| value.include?(c) }
+        out.delete_if { |key, _| key.casecmp(name) == 0 }
+        out[name] = value
+      end
+    end
+
+    # Later sets win; names are compared case-insensitively.
+    def merge(*sets)
+      sets.each_with_object({}) do |set, out|
+        set.each do |name, value|
+          out.delete_if { |key, _| key.casecmp(name) == 0 }
+          out[name] = value
+        end
+      end
+    end
+
+    def without(headers, names)
+      headers.reject { |key, _| names.any? { |name| name.casecmp(key) == 0 } }
+    end
+  end
+
+  private_constant :Headers
+end
