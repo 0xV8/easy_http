@@ -1,19 +1,4 @@
-require 'easy_http/request/connection_adapter'
+# frozen_string_literal: true
 
-    module Easy_http_Request
-        class Request
-            include Send_request
-
-            def initialize(http_method, url ,option = {})
-              raise ArgumentError, 'Http Method Not Found!' unless !http_method.nil?
-              raise ArgumentError, 'URL Not Found!' unless !url.nil?
-              @http_method = http_method
-              @option = option
-              @url = url
-            end
-
-            def connect
-              response =  Send_request::Connection_Adapter.connect(@http_method,@url,@option)
-            end
-        end
-    end
+# 0.0.1's require path: loads the compatibility entry point.
+require_relative '../../easy_http'

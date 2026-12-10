@@ -1,53 +1,22 @@
+# frozen_string_literal: true
+
+# Compatibility entry point: loads the gem, the deprecated EASY_HTTP facade and
+# the names and require paths of 0.0.1.
+require 'json'
 require 'net/http'
 require 'uri'
-require 'json'
-require 'cgi'
 
-require 'easy_http/request/connection_adapter'
-require 'easy_http/request/request_params'
-
-
-class EASY_HTTP
- include Easy_http_Request
-#  attr_accessor :url
-
- def self.get(url, options = {})
-    puts 'hello'
-    self.request_type Net::HTTP::Get, url, options
- end
-
- def self.post(url, options = {})
-    self.request_type Net::HTTP::Post, url, options
- end
-
- def self.put(url, options = {})
-    self.request_type Net::HTTP::Put, url, options
- end
-
- def self.patch(url, options = {})
-    self.request_type Net::HTTP::Patch, url, options
- end
-
-
- def params_paser
-    header_parse(self.params['headers'])
- end
-
- def body_parse
-    body_parser(self.params['body'])
- end
-
- def header_parse header = {}
-   raise ArgumentError, 'Headers must be an object which responds to #to_hash' unless header.respond_to?(:to_hash)
-   default_options[:headers].merge!(h.to_hash)
- end
-
- def body_parser body ={}
-   body.to_json
- end
-
- def self.request_type http_method, url, option
-   response =  Easy_http_Request::Request.new(http_method, url, option).connect()
- end
-
+# 0.0.1 loaded cgi. Ruby 4.0 ships only cgi/escape (and warns when `cgi` is
+# required), so the whole library is loaded where cgi/core.rb exists on the
+# load path, the escape part otherwise (data-driven, no version check).
+module EasyHttpMaker
+  CGI_FEATURES = [['cgi/core.rb', 'cgi'], [nil, 'cgi/escape']].freeze
+  private_constant :CGI_FEATURES
+  cgi_feature = CGI_FEATURES.find do |probe, _|
+    probe.nil? || $LOAD_PATH.any? { |dir| File.exist?(File.join(dir, probe)) }
+  end.last
+  require cgi_feature
 end
+
+require_relative 'easy_http_maker'
+require_relative 'easy_http_maker/legacy'
