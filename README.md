@@ -194,11 +194,9 @@ are listed in [CONTRIBUTING.md](https://github.com/0xV8/easy_http/blob/master/CO
 
 See [SECURITY.md](https://github.com/0xV8/easy_http/blob/master/SECURITY.md) for reporting and supported versions.
 
-## Documentation
+## Changelog
 
-* [Architecture overview](https://github.com/0xV8/easy_http/blob/master/docs/architecture/overview.md)
-* [Changelog](https://github.com/0xV8/easy_http/blob/master/docs/releases/CHANGELOG.md)
-* [Contract for 1.0.0](https://github.com/0xV8/easy_http/blob/master/docs/contracts/v1.0.0-contract.md) and the [0.0.1 audit](https://github.com/0xV8/easy_http/blob/master/docs/research/2026-12-09-audit.md)
+See [CHANGELOG.md](https://github.com/0xV8/easy_http/blob/master/docs/releases/CHANGELOG.md).
 
 ## License
 

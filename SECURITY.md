@@ -5,7 +5,7 @@
 | Version | Supported |
 |---|---|
 | 1.x | yes |
-| 0.0.1 | no (cannot be loaded as published; see the [audit](docs/research/2026-12-09-audit.md)) |
+| 0.0.1 | no (cannot be loaded as published: files are missing from the package) |
 
 ## Reporting a vulnerability
 
