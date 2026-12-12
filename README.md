@@ -4,6 +4,8 @@ A small HTTP client for Ruby 2.0 to 4.0 with verified TLS, request and total tim
 redirects. No runtime dependencies. Version 1.0.0 replaces 0.0.1; the old `EASY_HTTP` interface still works but is
 deprecated (see [Legacy usage](#legacy-usage-and-migration)).
 
+Source code: [GitHub](https://github.com/0xV8/easy_http) | [Issues](https://github.com/0xV8/easy_http/issues) | [Changelog](https://github.com/0xV8/easy_http/blob/master/docs/releases/CHANGELOG.md)
+
 ## Installation
 
 ```
@@ -18,20 +20,54 @@ gem 'easy_http_maker', '~> 1.0'
 
 ## Quick start
 
+Copy, paste and run; the examples use public endpoints and need no account.
+
 ```ruby
 require 'easy_http_maker'
 
-client = EasyHttpMaker::Client.new(read_timeout: 10, headers: { 'Authorization' => "Bearer #{token}" })
+client = EasyHttpMaker::Client.new(read_timeout: 10)
 
-response = client.get('https://api.example.com/users', query: { page: 2 })
-response.status          # => 200
-response.header('content-type')
-response.json            # => parsed body (raises EasyHttpMaker::ParseError when it is not JSON)
+# GET with a query string, then read the JSON body
+response = client.get('https://api.github.com/repos/ruby/ruby', query: { per_page: 1 })
+response.status                    # => 200
+response.header('content-type')    # => "application/json; charset=utf-8"
+data = response.json               # parsed body (raises EasyHttpMaker::ParseError when it is not JSON)
+puts data['full_name']
 
-client.post('https://api.example.com/users', json: { name: 'Ada' }).raise_for_status!
-client.put(url, form: { a: 1 })        # application/x-www-form-urlencoded
-client.patch(url, body: 'raw bytes')   # application/octet-stream
+# POST a JSON body (the Content-Type is set for you)
+reply = client.post('https://httpbin.org/post', json: { name: 'Ada' })
+puts reply.json['json']            # => {"name"=>"Ada"}
+
+# Other body types
+client.put('https://httpbin.org/put', form: { a: 1 })          # application/x-www-form-urlencoded
+client.patch('https://httpbin.org/patch', body: 'raw bytes')   # application/octet-stream
 ```
+
+Send a header such as a token with `EasyHttpMaker::Client.new(headers: { 'Authorization' => "Bearer #{ENV['API_TOKEN']}" })`.
+
+### Error handling
+
+A non-2xx status is not an error until you call `raise_for_status!`. Rescue the gem's own classes, most specific first:
+
+```ruby
+require 'easy_http_maker'
+
+client = EasyHttpMaker::Client.new(open_timeout: 5, read_timeout: 10)
+
+begin
+  client.get('https://api.github.com/repos/ruby/does-not-exist').raise_for_status!
+rescue EasyHttpMaker::ClientError => e     # 4xx
+  puts "client error #{e.response.status}"
+rescue EasyHttpMaker::ServerError => e     # 5xx
+  puts "server error #{e.response.status}, try again later"
+rescue EasyHttpMaker::ConnectionError => e # network failure or timeout (TimeoutError is a subclass)
+  puts "network problem: #{e.message}"
+rescue EasyHttpMaker::Error => e           # anything else from the gem: invalid URL, too many redirects, ...
+  puts "request failed: #{e.class}: #{e.message}"
+end
+```
+
+Coming from 0.0.1? See [Upgrading from 0.0.1](#upgrading-from-001).
 
 Module helpers use a default client: `EasyHttpMaker.get(url, query: nil, headers: {})`, `.post`, `.put`, `.patch`,
 `.delete`, `.head`, `.options` and `.request(method, url, ...)`.
@@ -123,7 +159,7 @@ Migrating: replace `EASY_HTTP.get(url)` with `EasyHttpMaker::Client.new.get(url)
 ## Ruby support
 
 MRI 2.0.0 to 4.0, tested in CI on every minor version in between. The Ruby-version differences handled inside the gem
-are listed in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-points).
+are listed in [CONTRIBUTING.md](https://github.com/0xV8/easy_http/blob/master/CONTRIBUTING.md#compatibility-points).
 
 ## Security notes
 
@@ -156,14 +192,14 @@ are listed in [CONTRIBUTING.md](CONTRIBUTING.md#compatibility-points).
 * The client does not decide which hosts you may call. If URLs come from users, filter destinations (SSRF) in your
   application; redirect limits reduce but do not solve that.
 
-See [SECURITY.md](SECURITY.md) for reporting and supported versions.
+See [SECURITY.md](https://github.com/0xV8/easy_http/blob/master/SECURITY.md) for reporting and supported versions.
 
 ## Documentation
 
-* [Architecture overview](docs/architecture/overview.md)
-* [Changelog](docs/releases/CHANGELOG.md)
-* [Contract for 1.0.0](docs/contracts/v1.0.0-contract.md) and the [0.0.1 audit](docs/research/2026-12-09-audit.md)
+* [Architecture overview](https://github.com/0xV8/easy_http/blob/master/docs/architecture/overview.md)
+* [Changelog](https://github.com/0xV8/easy_http/blob/master/docs/releases/CHANGELOG.md)
+* [Contract for 1.0.0](https://github.com/0xV8/easy_http/blob/master/docs/contracts/v1.0.0-contract.md) and the [0.0.1 audit](https://github.com/0xV8/easy_http/blob/master/docs/research/2026-12-09-audit.md)
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](https://github.com/0xV8/easy_http/blob/master/LICENSE).
