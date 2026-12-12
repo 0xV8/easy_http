@@ -25,9 +25,9 @@ The unit suite needs no gems: `ruby -Ilib -Itest test/all.rb` works on a bare Ru
   is stubbed or monkey-patched. Keys and certificates are generated at runtime and never committed.
 * Coverage must stay at 100% line and branch with no waivers: no `nocov` in `lib/`, no SimpleCov filter except `/test/`.
 * Every audit finding has a regression test whose name contains its ID (`EH-A*`); requirement IDs (`EH-*`, `CC-*`)
-  from the [contract](docs/contracts/v1.0.0-contract.md) are used in test names.
+  are used in comments and test names.
 * Code in `lib/` must run on Ruby 2.0: no required keyword arguments, `&.`, `<<~`, `Hash#to_h/compact/...`, `match?`
-  and the other items banned by contract CC-2 (`test/lib_conventions_test.rb` checks the common ones). A public method
+  and similar newer features (`test/lib_conventions_test.rb` checks the common ones). A public method
   that takes a positional Hash must not also take keywords.
 * No `if`/`unless`/`case`/ternary on the Ruby version. Capability differences are data-driven.
 * Tests go through `test/test_helper.rb`, which works with minitest 4.3 to 6.0: subclass `EasyHttpTest`, use

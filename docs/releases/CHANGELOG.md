@@ -1,7 +1,7 @@
 # Changelog
 
-Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Audit IDs refer to
-[`docs/research/2026-12-09-audit.md`](../research/2026-12-09-audit.md).
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). IDs such as
+`EH-A2` (a finding in 0.0.1) and `EH-46` or `CC-63` (a requirement) also appear in comments and test names.
 
 ## [1.0.0] - 2026-12-09
 

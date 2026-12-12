@@ -4,9 +4,8 @@ require 'zlib'
 require 'stringio'
 require_relative 'test_helper'
 
-# CC-60/61: code written for 0.0.1 keeps running. Each test below corresponds
-# to a row of docs/research/2026-12-09-compatibility-audit.md and uses the
-# usage from 0.0.1's README (`require 'easy_http'` and EASY_HTTP.get/post/put/patch).
+# CC-60/61: code written for 0.0.1 keeps running. Each test below covers
+# one old-versus-new difference and uses the usage from 0.0.1's README (`require 'easy_http'` and EASY_HTTP.get/post/put/patch).
 class LegacyCompatTest < EasyHttpTest
   def setup
     EasyHttpMaker::Deprecation.reset!
