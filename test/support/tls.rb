@@ -3,6 +3,7 @@
 require 'openssl'
 require 'tmpdir'
 require 'fileutils'
+require_relative 'test_keys'
 
 # Certificates are generated at runtime; nothing is stored in the repository.
 module Tls
@@ -12,7 +13,7 @@ module Tls
   module_function
 
   def new_authority(name = 'easy_http_maker test CA')
-    key = OpenSSL::PKey::RSA.new(2048)
+    key = TestKeys.rsa
     cert = base_certificate(key, "/CN=#{name}", 1)
     factory = OpenSSL::X509::ExtensionFactory.new(cert, cert)
     cert.add_extension(factory.create_extension('basicConstraints', 'CA:TRUE', true))
@@ -24,7 +25,7 @@ module Tls
 
   # A server certificate signed by +authority+ with the given subjectAltName.
   def issue(authority, san = 'IP:127.0.0.1')
-    key = OpenSSL::PKey::RSA.new(2048)
+    key = TestKeys.rsa
     cert = base_certificate(key, '/CN=localhost', 2)
     cert.issuer = authority.cert.subject
     factory = OpenSSL::X509::ExtensionFactory.new(authority.cert, cert)
