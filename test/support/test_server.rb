@@ -31,6 +31,8 @@ class TestServer
     @closed = 0
     @mutex = Mutex.new
     @sockets = []
+    @threads = []
+    @stopping = false
   end
 
   def self.response(status, headers, body, head_only = false)
@@ -46,6 +48,7 @@ class TestServer
   def start
     tcp = TCPServer.new('127.0.0.1', 0)
     @port = tcp.addr[1]
+    @tcp = tcp
     @listener = tcp
     if @identity
       @listener = OpenSSL::SSL::SSLServer.new(tcp, Tls.server_context(@identity))
@@ -55,11 +58,17 @@ class TestServer
     self
   end
 
+  # Stops accepting, wakes every connection thread and joins them all. SSL objects are never closed from a
+  # thread other than the one using them (old Rubies crash in OpenSSL when two threads share one): only the
+  # underlying TCP sockets are shut down, and each connection thread closes its own socket on the way out.
   def stop
-    @acceptor.kill if @acceptor
-    @acceptor.join if @acceptor
-    close_quietly(@listener)
-    @mutex.synchronize { @sockets.dup }.each { |socket| close_quietly(socket) }
+    @stopping = true
+    wake_acceptor
+    close_quietly(@tcp)
+    join_or_kill(@acceptor)
+    sockets, threads = @mutex.synchronize { [@sockets.dup, @threads.dup] }
+    sockets.each { |socket| interrupt(socket) }
+    threads.each { |thread| join_or_kill(thread) }
     nil
   end
 
@@ -94,14 +103,30 @@ class TestServer
 
   private
 
+  # Closing a listening socket does not wake a thread blocked in accept on every Ruby; a connection does.
+  def wake_acceptor
+    TCPSocket.new('127.0.0.1', @port).close
+  rescue IOError, SystemCallError
+    nil
+  end
+
+  # Accepts plain TCP only: the TLS handshake happens in the connection thread (start_immediately is false).
   def accept_loop
-    loop do
-      socket = @listener.accept
+    until @stopping
+      socket = begin
+        @listener.accept
+      rescue IOError, SystemCallError, OpenSSL::SSL::SSLError
+        break
+      end
+      if @stopping
+        close_quietly(socket)
+        break
+      end
       @mutex.synchronize do
         @connections += 1
         @sockets << socket
+        @threads << Thread.new(socket) { |client| serve(client) }
       end
-      Thread.new(socket) { |client| serve(client) }
     end
   end
 
@@ -143,6 +168,17 @@ class TestServer
     body = socket.read(headers['content-length'].to_i).to_s
     path, query = target.split('?', 2)
     Request.new(method, target, path, query, headers, body)
+  end
+
+  def join_or_kill(thread)
+    thread.kill if thread && !thread.join(5)
+  end
+
+  # Wakes the thread blocked on this connection without touching the SSL object itself.
+  def interrupt(socket)
+    (socket.respond_to?(:to_io) ? socket.to_io : socket).shutdown
+  rescue IOError, SystemCallError
+    nil
   end
 
   def close_quietly(socket)
