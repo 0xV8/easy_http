@@ -1,5 +1,7 @@
 # easy_http_maker
 
+[![CI](https://github.com/0xV8/easy_http/actions/workflows/ci.yml/badge.svg)](https://github.com/0xV8/easy_http/actions/workflows/ci.yml) [![Gem Version](https://img.shields.io/gem/v/easy_http_maker)](https://rubygems.org/gems/easy_http_maker)
+
 A small HTTP client for Ruby 2.0 to 4.0 with verified TLS, request and total timeouts, response size limits and safe
 redirects. No runtime dependencies. Version 1.0.0 replaces 0.0.1; the old `EASY_HTTP` interface still works but is
 deprecated (see [Legacy usage](#legacy-usage-and-migration)).
