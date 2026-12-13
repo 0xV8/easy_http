@@ -1,5 +1,17 @@
 # Contributing
 
+## How to contribute
+
+* Questions and ideas: ask in [Discussions](https://github.com/0xV8/easy_http/discussions).
+* Bugs: open an issue with the [bug report form](https://github.com/0xV8/easy_http/issues/new?template=bug_report.yml); feature ideas have a
+  [feature request form](https://github.com/0xV8/easy_http/issues/new?template=feature_request.yml).
+* Vulnerabilities: report them privately as described in [SECURITY.md](SECURITY.md), never in a public issue.
+* First time here? Look for issues labelled
+  [`good first issue`](https://github.com/0xV8/easy_http/labels/good%20first%20issue) or [`help wanted`](https://github.com/0xV8/easy_http/labels/help%20wanted).
+* The flow: fork the repository, create a branch, make the change together with its tests, open a pull request,
+  and make sure CI is green.
+* Everyone taking part follows the [code of conduct](.github/CODE_OF_CONDUCT.md).
+
 ## Setup
 
 ```

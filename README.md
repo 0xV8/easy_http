@@ -200,6 +200,14 @@ See [SECURITY.md](https://github.com/0xV8/easy_http/blob/master/SECURITY.md) for
 
 See [CHANGELOG.md](https://github.com/0xV8/easy_http/blob/master/docs/releases/CHANGELOG.md).
 
+## Contributing and support
+
+* [CONTRIBUTING.md](https://github.com/0xV8/easy_http/blob/master/CONTRIBUTING.md): setup, commands and rules for pull requests.
+* [Discussions](https://github.com/0xV8/easy_http/discussions): questions and ideas.
+* [Issues](https://github.com/0xV8/easy_http/issues): bug reports and feature requests.
+* [SECURITY.md](https://github.com/0xV8/easy_http/blob/master/SECURITY.md): report vulnerabilities privately.
+* [Code of conduct](https://github.com/0xV8/easy_http/blob/master/.github/CODE_OF_CONDUCT.md).
+
 ## License
 
 MIT. See [LICENSE](https://github.com/0xV8/easy_http/blob/master/LICENSE).
